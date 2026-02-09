@@ -228,6 +228,11 @@
             background: #f9fafb;
             transition: all 0.2s;
         }
+        .form-control:disabled {
+            background: #f3f4f6;
+            color: #6b7280;
+            cursor: not-allowed;
+        }
         .form-control:focus { background: white; border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); }
         .unit-hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
 
@@ -417,7 +422,28 @@
                                 <div class="card-header">
                                     <h3><i class="fas fa-calculator"></i> New Trip Entry</h3>
                                 </div>
+                                
+                                <!-- UPDATED: Entry Date is auto-generated, From Date & To Date are manual -->
                                 <div class="form-grid">
+                                    <div class="form-group">
+                                        <label>Entry Date (Auto-generated)</label>
+                                        <input type="date" id="entryDate" class="form-control" disabled>
+                                        <div class="unit-hint">Auto-filled with today's date</div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>From Date <span style="color:red">*</span></label>
+                                        <input type="date" id="fromDate" class="form-control">
+                                        <div class="unit-hint">Start date of the trip</div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>To Date</label>
+                                        <input type="date" id="toDate" class="form-control">
+                                        <div class="unit-hint">End date (leave empty if single day)</div>
+                                    </div>
+                                </div>
+
+                                <div class="form-grid">
+                                    <!-- Odometer Inputs -->
                                     <div class="form-group">
                                         <label>Start Odometer</label>
                                         <input type="number" id="startOdo" class="form-control" placeholder="0" step="0.1">
@@ -476,7 +502,7 @@
                                 </div>
                                 <div style="background: #f3f4f6; padding: 15px; border-radius: 8px; font-size: 0.9rem; color: #4b5563;">
                                     <i class="fas fa-info-circle"></i> 
-                                    <strong>Tip:</strong> Enter odometer readings carefully. The system automatically calculates distance and efficiency.
+                                    <strong>Tip:</strong> Entry Date is auto-generated. Enter From Date (trip start) manually.
                                 </div>
                             </div>
                         </div>
@@ -492,7 +518,8 @@
                                 <table id="tripsTable">
                                     <thead>
                                         <tr>
-                                            <th>Date</th>
+                                            <th>Entry Date</th>
+                                            <th>Date Range</th>
                                             <th>Odo (Start-End)</th>
                                             <th>Dist</th>
                                             <th>Fuel (L)</th>
@@ -590,7 +617,13 @@
                             </div>
 
                             <div id="reportOutput" class="hidden">
-                                <h4 id="reportTitle" style="margin-bottom: 15px; color: var(--text-main);">Report Result</h4>
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
+                                    <h4 id="reportTitle" style="color: var(--text-main); margin:0;">Report Result</h4>
+                                    <button class="btn btn-excel" id="downloadReportBtn" onclick="exportReportToExcel()">
+                                        <i class="fas fa-download"></i> Download Excel
+                                    </button>
+                                </div>
+                                
                                 <div class="table-container">
                                     <table id="reportTable">
                                         <thead>
@@ -620,7 +653,6 @@
             <!-- Footer -->
             <footer class="main-footer">
                 <center>Developed by Vignesh</center>
-                
             </footer>
         </main>
     </div>
@@ -689,6 +721,7 @@
         // --- Data & State ---
         let vehicles = JSON.parse(localStorage.getItem('mmroadways_data')) || [];
         let currentVehicleId = null;
+        let currentReportData = []; // Stores filtered report data for export
 
         const vehicleDatabase = [
             "KA 01 AK 2266", "KA 01 AK 2288", "KA 01 AL 1266", "KA 01 AL 1288",
@@ -732,6 +765,10 @@
             headerTitle: document.getElementById('headerTitle'),
             headerSubtitle: document.getElementById('headerSubtitle'),
             vehicleActions: document.getElementById('vehicleActions'),
+            // UPDATED: Added entryDate element and renamed others
+            entryDate: document.getElementById('entryDate'), // Auto-generated
+            fromDate: document.getElementById('fromDate'),   // Manual From Date
+            toDate: document.getElementById('toDate'),       // Manual To Date
             startOdo: document.getElementById('startOdo'),
             endOdo: document.getElementById('endOdo'),
             refillLiters: document.getElementById('refillLiters'),
@@ -752,7 +789,6 @@
             reportTableBody: document.getElementById('reportTableBody'),
             noReportData: document.getElementById('noReportData'),
             reportTitle: document.getElementById('reportTitle'),
-            // Report Inputs
             dailyDateInput: document.getElementById('dailyDateInput'),
             weeklyFromInput: document.getElementById('weeklyFromInput'),
             weeklyToInput: document.getElementById('weeklyToInput'),
@@ -764,6 +800,10 @@
             populateDatalist();
             renderSidebar();
             
+            // UPDATED: Set Entry Date to current date (auto-generated)
+            const today = new Date();
+            els.entryDate.valueAsDate = today;
+
             if(vehicles.length > 0) {
                 selectVehicle(vehicles[0].id);
             } else {
@@ -797,11 +837,7 @@
             });
             document.getElementById('processImportBtn').addEventListener('click', processImportExcel);
 
-            // Set today for daily report default
-            els.dailyDateInput.valueAsDate = new Date();
-            
             // Set defaults for Weekly/Monthly (Previous week/month)
-            const today = new Date();
             const lastWeek = new Date(today);
             lastWeek.setDate(today.getDate() - 7);
             els.weeklyFromInput.valueAsDate = lastWeek;
@@ -873,10 +909,17 @@
         function loadVehicleData() {
             const v = getCurrentVehicle();
             if(!v) return;
-            resetCalc();
+            resetCalc(); 
             if(v.trips.length > 0) {
                 els.startOdo.value = v.trips[v.trips.length-1].endOdo;
             }
+            // UPDATED: Set Entry Date to current date every time we load vehicle
+            const today = new Date();
+            els.entryDate.valueAsDate = today;
+            // Reset From Date and To Date
+            els.fromDate.value = '';
+            els.toDate.value = '';
+            
             updateStats();
             renderHistory();
             renderSummary();
@@ -927,15 +970,31 @@
             const s = parseFloat(els.startOdo.value);
             const e = parseFloat(els.endOdo.value);
             const f = parseFloat(els.refillLiters.value);
+            
+            // Get Date Inputs
+            const entryDate = els.entryDate.value; // Auto-generated (current date)
+            const fromDate = els.fromDate.value;   // Manual From Date
+            const tDateVal = els.toDate.value;     // Manual To Date
+
             if(isNaN(s) || isNaN(e) || isNaN(f) || f <= 0) {
-                showToast('Please fill all fields correctly.', 'error'); return;
+                showToast('Please fill odometer and fuel fields correctly.', 'error'); return;
             }
             if(e < s) { showToast('End odometer must be higher than start.', 'error'); return; }
+            if(!fromDate) {
+                showToast('Please select From Date.', 'error'); return;
+            }
+            if(tDateVal && new Date(tDateVal) < new Date(fromDate)) {
+                showToast('To Date cannot be before From Date.', 'error'); return;
+            }
+
             const dist = e - s;
             const mpl = dist / f;
             const trip = {
                 id: Date.now(),
-                date: new Date().toISOString(),
+                entryDate: entryDate, // Auto-generated current date
+                fromDate: fromDate,   // Manual From Date
+                toDate: tDateVal || fromDate, // If empty, same as fromDate
+                date: new Date().toISOString(), 
                 start: s,
                 end: e,
                 dist: dist,
@@ -950,6 +1009,10 @@
         }
 
         function resetCalc() {
+            // UPDATED: Don't reset entryDate, only reset manual dates
+            els.fromDate.value = '';
+            els.toDate.value = '';
+            els.startOdo.value = '';
             els.endOdo.value = '';
             els.refillLiters.value = '';
             els.distDisplay.style.display = 'none';
@@ -979,11 +1042,21 @@
             }
             els.noTripsMsg.classList.add('hidden');
             [...v.trips].reverse().forEach(t => {
-                const d = new Date(t.date);
-                const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                // Format dates for display
+                const entryDate = new Date(t.entryDate);
+                const fromDate = new Date(t.fromDate);
+                const toDate = new Date(t.toDate);
+                
+                const entryStr = entryDate.toLocaleDateString();
+                const fStr = fromDate.toLocaleDateString();
+                const tStr = toDate.toLocaleDateString();
+                
+                const dateRangeDisplay = (fStr === tStr) ? fStr : `${fStr} - ${tStr}`;
+
                 const row = `
                     <tr>
-                        <td>${dateStr}</td>
+                        <td>${entryStr}</td>
+                        <td>${dateRangeDisplay}</td>
                         <td>${t.start} - ${t.end}</td>
                         <td>${t.dist.toFixed(1)}</td>
                         <td>${t.fuel.toFixed(2)}</td>
@@ -1059,30 +1132,65 @@
                             const row = json[i];
                             if(row[0] && typeof row[0] === 'string' && row[0].includes('SUMMARY')) break;
                             
-                            if(row.length >= 6) {
-                                const dateVal = row[0];
-                                const startOdo = parseFloat(row[1]);
-                                const endOdo = parseFloat(row[2]);
-                                const dist = parseFloat(row[3]);
-                                const fuel = parseFloat(row[4]);
-                                const mpl = parseFloat(row[5]);
+                            // UPDATED: Import logic for new format
+                            let entryDate, fromDate, toDate, startOdo, endOdo, dist, fuel, mpl;
 
-                                if(!isNaN(startOdo) && !isNaN(endOdo) && !isNaN(fuel)) {
-                                    let tripDate;
-                                    if(dateVal instanceof Date) tripDate = dateVal.toISOString();
-                                    else tripDate = new Date(dateVal).toISOString();
+                            // Check if row has entry date, from date, to date (new format)
+                            if (row.length >= 8) {
+                                entryDate = row[0];
+                                fromDate = row[1];
+                                toDate = row[2];
+                                startOdo = parseFloat(row[3]);
+                                endOdo = parseFloat(row[4]);
+                                dist = parseFloat(row[5]);
+                                fuel = parseFloat(row[6]);
+                                mpl = parseFloat(row[7]);
+                            } else if (row.length >= 7) {
+                                // Old format: Entry Date | To Date | Start | End | Dist | Fuel | Mileage
+                                entryDate = row[0];
+                                fromDate = row[0];
+                                toDate = row[1];
+                                startOdo = parseFloat(row[2]);
+                                endOdo = parseFloat(row[3]);
+                                dist = parseFloat(row[4]);
+                                fuel = parseFloat(row[5]);
+                                mpl = parseFloat(row[6]);
+                            } else {
+                                // Legacy format
+                                entryDate = row[0];
+                                fromDate = row[0];
+                                toDate = row[0];
+                                startOdo = parseFloat(row[1]);
+                                endOdo = parseFloat(row[2]);
+                                dist = parseFloat(row[3]);
+                                fuel = parseFloat(row[4]);
+                                mpl = parseFloat(row[5]);
+                            }
 
-                                    vehicle.trips.push({
-                                        id: Date.now() + Math.random(),
-                                        date: tripDate,
-                                        start: startOdo,
-                                        end: endOdo,
-                                        dist: dist,
-                                        fuel: fuel,
-                                        mpl: mpl
-                                    });
-                                    tripsAdded++;
-                                }
+                            if(!isNaN(startOdo) && !isNaN(endOdo) && !isNaN(fuel)) {
+                                // Process dates
+                                const entryDateStr = (entryDate instanceof Date) ? entryDate.toISOString().split('T')[0] : 
+                                                    new Date(entryDate).toISOString().split('T')[0] || new Date().toISOString().split('T')[0];
+                                
+                                const fromDateStr = (fromDate instanceof Date) ? fromDate.toISOString().split('T')[0] : 
+                                                   new Date(fromDate).toISOString().split('T')[0] || entryDateStr;
+                                
+                                const toDateStr = (toDate instanceof Date) ? toDate.toISOString().split('T')[0] : 
+                                                 new Date(toDate).toISOString().split('T')[0] || fromDateStr;
+
+                                vehicle.trips.push({
+                                    id: Date.now() + Math.random(),
+                                    entryDate: entryDateStr,
+                                    fromDate: fromDateStr,
+                                    toDate: toDateStr,
+                                    date: new Date().toISOString(),
+                                    start: startOdo,
+                                    end: endOdo,
+                                    dist: dist,
+                                    fuel: fuel,
+                                    mpl: mpl
+                                });
+                                tripsAdded++;
                             }
                         }
                         if(tripsAdded > 0) importedCount++;
@@ -1112,14 +1220,12 @@
             const monthlyFilter = document.getElementById('monthlyFilter');
             const monthlyFilter2 = document.getElementById('monthlyFilter2');
 
-            // Hide all first
             dailyFilter.classList.add('hidden');
             weeklyFilter.classList.add('hidden');
             weeklyFilter2.classList.add('hidden');
             monthlyFilter.classList.add('hidden');
             monthlyFilter2.classList.add('hidden');
 
-            // Show relevant ones
             if(type === 'daily') {
                 dailyFilter.classList.remove('hidden');
             } else if(type === 'weekly') {
@@ -1167,9 +1273,9 @@
                 let totalDist = 0;
                 let totalFuel = 0;
 
-                // Filter trips based on date range
+                // UPDATED: Filter based on entryDate (auto-generated)
                 tripsInRange = v.trips.filter(t => {
-                    const tDate = new Date(t.date);
+                    const tDate = new Date(t.entryDate);
                     return tDate >= startDate && tDate <= endDate;
                 });
 
@@ -1188,11 +1294,19 @@
                 }
             });
 
+            // Store data and Date Range for Excel Export
+            currentReportData = {
+                vehicles: filteredVehicles,
+                startStr: startDate.toISOString().split('T')[0],
+                endStr: endDate.toISOString().split('T')[0]
+            };
+
             // Render Report Table
             els.reportTableBody.innerHTML = '';
             if(filteredVehicles.length === 0) {
                 els.reportOutput.classList.add('hidden');
                 els.noReportData.classList.remove('hidden');
+                document.getElementById('downloadReportBtn').classList.add('hidden');
             } else {
                 els.reportTitle.textContent = title;
                 filteredVehicles.forEach(v => {
@@ -1209,10 +1323,58 @@
                 });
                 els.noReportData.classList.add('hidden');
                 els.reportOutput.classList.remove('hidden');
+                document.getElementById('downloadReportBtn').classList.remove('hidden');
             }
         }
 
-        // --- Export Logic ---
+        // --- Export Filtered Report to Excel with Date in Filename ---
+        function exportReportToExcel() {
+            if (!currentReportData || !currentReportData.vehicles || currentReportData.vehicles.length === 0) {
+                showToast('No report data to download.', 'error');
+                return;
+            }
+
+            const wb = XLSX.utils.book_new();
+            
+            // Headers
+            const reportSheetData = [
+                ["Vehicle Number", "Total Trips", "Total Distance (km)", "Total Fuel (L)", "Average Mileage (km/L)"]
+            ];
+
+            // Data rows
+            currentReportData.vehicles.forEach(v => {
+                reportSheetData.push([
+                    v.number,
+                    v.trips,
+                    v.dist.toFixed(2),
+                    v.fuel.toFixed(2),
+                    v.avg.toFixed(2)
+                ]);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(reportSheetData);
+            
+            // Add a summary row at the bottom of the Excel file
+            const grandTotalDist = currentReportData.vehicles.reduce((acc, curr) => acc + curr.dist, 0);
+            const grandTotalFuel = currentReportData.vehicles.reduce((acc, curr) => acc + curr.fuel, 0);
+            const grandAvg = grandTotalFuel > 0 ? (grandTotalDist / grandTotalFuel) : 0;
+
+            // Append summary to array
+            reportSheetData.push([]);
+            reportSheetData.push(["GRAND TOTALS"]);
+            reportSheetData.push(["", "", grandTotalDist.toFixed(2), grandTotalFuel.toFixed(2), grandAvg.toFixed(2)]);
+
+            const wsFinal = XLSX.utils.aoa_to_sheet(reportSheetData);
+            XLSX.utils.book_append_sheet(wb, wsFinal, "Fleet Report");
+
+            // Filename includes Date Range
+            const sDate = currentReportData.startStr;
+            const eDate = currentReportData.endStr;
+            XLSX.writeFile(wb, `MMROADWAYS_Report_${sDate}_to_${eDate}.xlsx`);
+            showToast('Filtered Report downloaded!', 'success');
+        }
+
+        // --- Export Logic (Full Data) ---
         function exportSingleExcel() {
             const v = getCurrentVehicle();
             if(!v) return;
@@ -1227,12 +1389,15 @@
         function exportVehiclesToExcel(vehArray) {
             const wb = XLSX.utils.book_new();
             vehArray.forEach(v => {
+                // UPDATED: Export all three date fields
                 const sheetData = [
-                    ["Date", "Start Odo", "End Odo", "Distance (km)", "Fuel (L)", "Mileage (km/L)"]
+                    ["Entry Date", "From Date", "To Date", "Start Odo", "End Odo", "Distance (km)", "Fuel (L)", "Mileage (km/L)"]
                 ];
                 v.trips.forEach(t => {
                     sheetData.push([
-                        new Date(t.date).toLocaleDateString(),
+                        t.entryDate, // Auto-generated
+                        t.fromDate,   // Manual From Date
+                        t.toDate,     // Manual To Date
                         t.start, t.end, t.dist, t.fuel, t.mpl
                     ]);
                 });
@@ -1264,6 +1429,13 @@
             document.querySelector(`.tab-btn[data-tab="${tabName}"]`).classList.add('active');
             document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
             document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+            if (tabName === 'reports') {
+                document.getElementById('reportType').value = 'daily';
+                updateReportInputs(); 
+                els.dailyDateInput.valueAsDate = new Date();
+                generateReport();
+            }
         }
 
         function openModal(id) { document.getElementById(id).classList.add('active'); }
