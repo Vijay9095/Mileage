@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MMROADWAYS - Mileage Calculation</title>
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- SheetJS for Excel Import/Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #4f46e5; /* Indigo */
+            --primary-dark: #4338ca;
+            --secondary: #10b981; /* Emerald */
+            --secondary-dark: #059669;
+            --bg-body: #f3f4f6;
+            --bg-sidebar: #111827; /* Dark Slate */
+            --bg-card: #ffffff;
+            --text-main: #1f2937;
+            --text-muted: #6b7280;
+            --text-light: #e5e7eb;
+            --border: #e5e7eb;
+            --danger: #ef4444;
+            --import: #f59e0b; /* Amber for Import */
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- Sidebar --- */
+        .sidebar {
+            width: 300px;
+            background-color: var(--bg-sidebar);
+            color: var(--text-light);
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #374151;
+            flex-shrink: 0;
+            transition: transform 0.3s ease;
+            z-index: 10;
+        }
+
+        .brand {
+            padding: 25px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid #374151;
+        }
+
+        .brand i {
+            font-size: 1.8rem;
+            color: var(--primary);
+        }
+
+        .brand h1 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: white;
+            letter-spacing: 0.5px;
+            line-height: 1.2;
+        }
+
+        .search-container {
+            padding: 20px;
+        }
+
+        .search-box {
+            position: relative;
+        }
+
+        .search-box input {
+            width: 100%;
+            background: #1f2937;
+            border: 1px solid #374151;
+            color: white;
+            padding: 10px 15px 10px 35px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .search-box input:focus {
+            border-color: var(--primary);
+            background: #111827;
+        }
+
+        .search-box i {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #9ca3af;
+            font-size: 0.9rem;
+        }
+
+        .vehicles-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 10px 20px 10px;
+        }
+
+        .vehicles-list::-webkit-scrollbar { width: 6px; }
+        .vehicles-list::-webkit-scrollbar-thumb { background-color: #374151; border-radius: 3px; }
+
+        .vehicle-item {
+            padding: 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 8px;
+            transition: all 0.2s;
+            border: 1px solid transparent;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .vehicle-item:hover { background-color: #1f2937; }
+        .vehicle-item.active {
+            background-color: rgba(79, 70, 229, 0.15);
+            border-color: var(--primary);
+        }
+
+        .v-info h4 { color: white; font-size: 0.95rem; margin-bottom: 4px; }
+        .v-info p { color: #9ca3af; font-size: 0.8rem; }
+        .v-mileage {
+            background: #374151;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #d1d5db;
+        }
+
+        .sidebar-actions {
+            padding: 20px;
+            border-top: 1px solid #374151;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* --- Main Content --- */
+        .main-wrapper {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .top-bar {
+            background: var(--bg-card);
+            padding: 15px 30px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .page-title h2 { font-size: 1.5rem; color: var(--text-main); }
+        .page-title span { color: var(--text-muted); font-size: 0.9rem; }
+
+        .content-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 30px;
+        }
+
+        /* --- Footer --- */
+        .main-footer {
+            background: white;
+            border-top: 1px solid var(--border);
+            padding: 10px 30px;
+            text-align: right;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        /* --- Components --- */
+        .dashboard-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 25px; margin-bottom: 30px; }
+        .card {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            border: 1px solid var(--border);
+        }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .card-header h3 { font-size: 1.1rem; color: var(--text-main); display: flex; align-items: center; gap: 10px; }
+
+        /* Form Elements */
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 500; color: var(--text-main); margin-bottom: 8px; }
+        .form-control {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 0.95rem;
+            background: #f9fafb;
+            transition: all 0.2s;
+        }
+        .form-control:focus { background: white; border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); }
+        .unit-hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 500;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+            justify-content: center;
+        }
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-primary:hover { background-color: var(--primary-dark); }
+        .btn-secondary { background-color: var(--bg-body); color: var(--text-main); border: 1px solid var(--border); }
+        .btn-secondary:hover { background-color: #e5e7eb; }
+        .btn-success { background-color: var(--secondary); color: white; }
+        .btn-success:hover { background-color: var(--secondary-dark); }
+        .btn-danger { background-color: #fee2e2; color: var(--danger); padding: 6px 12px; font-size: 0.8rem; }
+        .btn-danger:hover { background-color: #fecaca; }
+        .btn-purple { background-color: #8b5cf6; color: white; }
+        .btn-purple:hover { background-color: #7c3aed; }
+        .btn-excel { background-color: #217346; color: white; }
+        .btn-excel:hover { background-color: #105632; }
+        .btn-import { background-color: var(--import); color: white; }
+        .btn-import:hover { background-color: #d97706; }
+
+        /* Stats & Results */
+        .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; }
+        .stat-box { background: #f8fafc; padding: 15px; border-radius: 8px; text-align: center; border: 1px solid var(--border); }
+        .stat-label { font-size: 0.8rem; color: var(--text-muted); }
+        .stat-value { font-size: 1.4rem; font-weight: 700; color: var(--primary); margin-top: 5px; }
+
+        .result-box {
+            background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px;
+            padding: 20px; text-align: center; margin-top: 20px; display: none;
+        }
+        .result-box.show { display: block; animation: fadeIn 0.3s; }
+        .result-box h4 { color: #1e40af; margin-bottom: 5px; }
+        .result-big { font-size: 2.5rem; font-weight: 800; color: var(--primary); }
+
+        /* Tables */
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th { background: #f9fafb; text-align: left; padding: 12px 15px; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+        td { padding: 12px 15px; border-bottom: 1px solid var(--border); color: var(--text-main); }
+        tr:last-child td { border-bottom: none; }
+
+        /* Tabs */
+        .tabs { display: flex; gap: 5px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+        .tab-btn {
+            background: none; border: none; padding: 10px 15px;
+            color: var(--text-muted); cursor: pointer; font-weight: 500;
+            border-bottom: 2px solid transparent; transition: all 0.2s;
+        }
+        .tab-btn:hover { color: var(--primary); }
+        .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+        
+        /* Report Filters */
+        .report-filters {
+            background: white; padding: 20px; border-radius: 8px; border: 1px solid var(--border);
+            margin-bottom: 20px; display: flex; align-items: flex-end; gap: 15px; flex-wrap: wrap;
+        }
+        .filter-group { flex: 1; min-width: 200px; }
+        .filter-group.hidden { display: none; }
+
+        /* Modals */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center;
+            z-index: 1000; backdrop-filter: blur(2px);
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: white; width: 90%; max-width: 500px; border-radius: 12px;
+            padding: 25px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 30px; right: 30px; background: #333; color: white;
+            padding: 12px 24px; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            display: flex; align-items: center; gap: 10px;
+            transform: translateY(100px); opacity: 0; transition: all 0.3s; z-index: 2000;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.success { background: var(--secondary-dark); }
+        .toast.error { background: var(--danger); }
+
+        .hidden { display: none !important; }
+        .text-center { text-align: center; }
+        .mt-4 { margin-top: 1.5rem; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        @media (max-width: 900px) {
+            body { height: auto; overflow: auto; }
+            .sidebar { width: 100%; height: auto; }
+            .main-wrapper { flex-direction: column; }
+            .dashboard-grid { grid-template-columns: 1fr; }
+            .form-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="main-wrapper">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="brand">
+                <i class="fas fa-truck-fast"></i>
+                <h1>MMROADWAYS<br>Mileage Calculation</h1>
+            </div>
+
+            <div class="search-container">
+                <div class="search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="vehicleSearch" placeholder="Search vehicles...">
+                </div>
+            </div>
+
+            <div class="vehicles-list" id="vehiclesList">
+                <!-- Vehicle Items Injected JS -->
+            </div>
+
+            <div class="sidebar-actions">
+                <button class="btn btn-success" id="addVehicleBtn">
+                    <i class="fas fa-plus"></i> Add Vehicle
+                </button>
+                <button class="btn btn-purple" id="quickAddBtn">
+                    <i class="fas fa-bolt"></i> Quick Add
+                </button>
+                <button class="btn btn-import" id="importExcelBtn">
+                    <i class="fas fa-file-upload"></i> Import Excel
+                </button>
+                <button class="btn btn-excel" id="exportAllBtn">
+                    <i class="fas fa-file-excel"></i> Export All
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Top Header -->
+            <div class="top-bar">
+                <div class="page-title">
+                    <h2 id="headerTitle">Dashboard</h2>
+                    <span id="headerSubtitle">Select a vehicle to begin tracking</span>
+                </div>
+                <div id="vehicleActions" class="hidden" style="display: flex; gap: 10px;">
+                    <button class="btn btn-secondary" id="exportSingleBtn">
+                        <i class="fas fa-download"></i> Export This
+                    </button>
+                </div>
+            </div>
+
+            <!-- Content Area -->
+            <div class="content-area">
+                
+                <!-- No Vehicle State -->
+                <div id="emptyState" class="text-center" style="padding: 60px 20px;">
+                    <i class="fas fa-car-side" style="font-size: 4rem; color: #d1d5db; margin-bottom: 20px;"></i>
+                    <h3 style="color: var(--text-muted); margin-bottom: 10px;">No Vehicle Selected</h3>
+                    <p style="color: #9ca3af;">Select a vehicle from the sidebar or add a new one to start.</p>
+                </div>
+
+                <!-- Dashboard View (Visible when vehicle selected) -->
+                <div id="dashboardView" class="hidden">
+                    
+                    <!-- Navigation Tabs -->
+                    <div class="tabs">
+                        <button class="tab-btn active" data-tab="calc">Calculator</button>
+                        <button class="tab-btn" data-tab="history">Trip History</button>
+                        <button class="tab-btn" data-tab="summary">Summary</button>
+                        <button class="tab-btn" data-tab="reports">Reports</button>
+                    </div>
+
+                    <!-- Tab: Calculator -->
+                    <div id="tab-calc" class="tab-content">
+                        <div class="dashboard-grid">
+                            <!-- Input Card -->
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3><i class="fas fa-calculator"></i> New Trip Entry</h3>
+                                </div>
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label>Start Odometer</label>
+                                        <input type="number" id="startOdo" class="form-control" placeholder="0" step="0.1">
+                                        <div class="unit-hint">Kilometers (km)</div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>End Odometer</label>
+                                        <input type="number" id="endOdo" class="form-control" placeholder="0" step="0.1">
+                                        <div class="unit-hint">Kilometers (km)</div>
+                                    </div>
+                                </div>
+
+                                <div id="distanceDisplay" class="stat-box" style="margin-bottom: 20px; display:none; background: #ecfdf5; border-color: #10b981;">
+                                    <div class="stat-label">Distance Calculated</div>
+                                    <div class="stat-value" id="distValue" style="color: #059669">0 km</div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Refill Liters</label>
+                                    <input type="number" id="refillLiters" class="form-control" placeholder="0.00" step="0.01">
+                                    <div class="unit-hint">Liters (L)</div>
+                                </div>
+
+                                <div style="display: flex; gap: 10px; margin-top: 25px;">
+                                    <button class="btn btn-primary" id="saveTripBtn" style="flex: 1;">
+                                        <i class="fas fa-save"></i> Save Trip
+                                    </button>
+                                    <button class="btn btn-secondary" id="resetCalcBtn">
+                                        <i class="fas fa-redo"></i>
+                                    </button>
+                                </div>
+
+                                <!-- Result Box -->
+                                <div id="tripResult" class="result-box">
+                                    <h4><i class="fas fa-gas-pump"></i> Trip Mileage</h4>
+                                    <div class="result-big" id="mileageResult">0.00</div>
+                                    <div style="color: #6b7280; margin-top: 5px;">km/L</div>
+                                    <div id="efficiencyTag" style="margin-top: 10px; font-weight: 600; font-size: 0.9rem;"></div>
+                                </div>
+                            </div>
+
+                            <!-- Quick Info Card -->
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3><i class="fas fa-chart-line"></i> Current Stats</h3>
+                                </div>
+                                <div class="stats-row">
+                                    <div class="stat-box">
+                                        <div class="stat-label">Total Trips</div>
+                                        <div class="stat-value" id="statTrips">0</div>
+                                    </div>
+                                    <div class="stat-box">
+                                        <div class="stat-label">Avg Mileage</div>
+                                        <div class="stat-value" id="statAvg">0</div>
+                                    </div>
+                                </div>
+                                <div style="background: #f3f4f6; padding: 15px; border-radius: 8px; font-size: 0.9rem; color: #4b5563;">
+                                    <i class="fas fa-info-circle"></i> 
+                                    <strong>Tip:</strong> Enter odometer readings carefully. The system automatically calculates distance and efficiency.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab: History -->
+                    <div id="tab-history" class="tab-content hidden">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3><i class="fas fa-history"></i> Trip Log</h3>
+                            </div>
+                            <div class="table-container">
+                                <table id="tripsTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Odo (Start-End)</th>
+                                            <th>Dist</th>
+                                            <th>Fuel (L)</th>
+                                            <th>Mileage</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tripsTableBody">
+                                        <!-- JS Injected -->
+                                    </tbody>
+                                </table>
+                                <div id="noTripsMsg" class="text-center hidden" style="padding: 40px; color: #9ca3af;">
+                                    No trips recorded yet.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab: Summary -->
+                    <div id="tab-summary" class="tab-content hidden">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3><i class="fas fa-clipboard-list"></i> Vehicle Summary</h3>
+                            </div>
+                            <div class="stats-row" style="grid-template-columns: repeat(2, 1fr);">
+                                <div class="stat-box">
+                                    <div class="stat-label">Total Distance</div>
+                                    <div class="stat-value" id="sumDist">0 km</div>
+                                </div>
+                                <div class="stat-box">
+                                    <div class="stat-label">Total Fuel Consumed</div>
+                                    <div class="stat-value" id="sumFuel">0 L</div>
+                                </div>
+                            </div>
+                            <div class="stat-box" style="margin-top: 20px; background: #e0e7ff; border-color: #c7d2fe;">
+                                <div class="stat-label">Lifetime Average Mileage</div>
+                                <div class="stat-value" id="sumAvg" style="color: var(--primary);">0.00 km/L</div>
+                            </div>
+                            <div style="margin-top: 25px; padding: 15px; border: 1px dashed var(--border); border-radius: 8px;">
+                                <h4 style="margin-bottom: 10px;">Performance Analysis</h4>
+                                <p id="analysisText" style="color: var(--text-muted); line-height: 1.5;">Insufficient data for analysis.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab: Reports -->
+                    <div id="tab-reports" class="tab-content hidden">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3><i class="fas fa-chart-bar"></i> Fleet Reports</h3>
+                            </div>
+                            
+                            <div class="report-filters">
+                                <div class="filter-group">
+                                    <label>Report Type</label>
+                                    <select id="reportType" class="form-control" onchange="updateReportInputs()">
+                                        <option value="daily">Daily Report</option>
+                                        <option value="weekly">Weekly Report</option>
+                                        <option value="monthly">Monthly Report</option>
+                                    </select>
+                                </div>
+
+                                <!-- Daily Filter -->
+                                <div id="dailyFilter" class="filter-group">
+                                    <label>Select Date</label>
+                                    <input type="date" id="dailyDateInput" class="form-control">
+                                </div>
+
+                                <!-- Weekly Filter -->
+                                <div id="weeklyFilter" class="filter-group hidden">
+                                    <label>From Date</label>
+                                    <input type="date" id="weeklyFromInput" class="form-control">
+                                </div>
+                                <div id="weeklyFilter2" class="filter-group hidden">
+                                    <label>To Date</label>
+                                    <input type="date" id="weeklyToInput" class="form-control">
+                                </div>
+
+                                <!-- Monthly Filter -->
+                                <div id="monthlyFilter" class="filter-group hidden">
+                                    <label>From Date</label>
+                                    <input type="date" id="monthlyFromInput" class="form-control">
+                                </div>
+                                <div id="monthlyFilter2" class="filter-group hidden">
+                                    <label>To Date</label>
+                                    <input type="date" id="monthlyToInput" class="form-control">
+                                </div>
+
+                                <div class="filter-group" style="flex: 0;">
+                                    <label>&nbsp;</label>
+                                    <button class="btn btn-primary" onclick="generateReport()">
+                                        <i class="fas fa-search"></i> Generate
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="reportOutput" class="hidden">
+                                <h4 id="reportTitle" style="margin-bottom: 15px; color: var(--text-main);">Report Result</h4>
+                                <div class="table-container">
+                                    <table id="reportTable">
+                                        <thead>
+                                            <tr>
+                                                <th>Vehicle Number</th>
+                                                <th>Trips</th>
+                                                <th>Total Dist (km)</th>
+                                                <th>Total Fuel (L)</th>
+                                                <th>Avg Mileage</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="reportTableBody">
+                                            <!-- JS Injected -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div id="noReportData" class="text-center hidden" style="padding: 40px; color: #9ca3af;">
+                                Select a date range and generate a report to see data.
+                            </div>
+                        </div>
+                    </div>
+
+                </div> <!-- End Dashboard View -->
+            </div>
+
+            <!-- Footer -->
+            <footer class="main-footer">
+                <center>Developed by Vignesh</center>
+                
+            </footer>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <!-- Add Vehicle Modal -->
+    <div class="modal-overlay" id="addVehicleModal">
+        <div class="modal">
+            <div class="card-header">
+                <h3>Add New Vehicle</h3>
+                <button class="btn btn-secondary" onclick="closeModal('addVehicleModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="form-group">
+                <label>Vehicle Number</label>
+                <input type="text" id="newVehNum" class="form-control" list="vehicleOptions" placeholder="Type or select...">
+                <datalist id="vehicleOptions"></datalist>
+            </div>
+            <div class="form-group">
+                <label>Model / Type</label>
+                <input type="text" id="newVehModel" class="form-control" placeholder="e.g. Tata Ace">
+            </div>
+            <button class="btn btn-primary" id="confirmAddVehicle" style="width: 100%; justify-content: center;">Save Vehicle</button>
+        </div>
+    </div>
+
+    <!-- Quick Add Modal -->
+    <div class="modal-overlay" id="quickAddModal">
+        <div class="modal">
+            <div class="card-header">
+                <h3>Quick Add Vehicles</h3>
+                <button class="btn btn-secondary" onclick="closeModal('quickAddModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <p style="margin-bottom: 15px; color: var(--text-muted);">Select vehicles to add instantly:</p>
+            <div id="quickAddList" style="max-height: 300px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;"></div>
+            <button class="btn btn-purple mt-4" id="confirmQuickAdd" style="justify-content: center;">Add Selected</button>
+        </div>
+    </div>
+
+    <!-- Import Modal -->
+    <div class="modal-overlay" id="importModal">
+        <div class="modal">
+            <div class="card-header">
+                <h3>Import Data from Excel</h3>
+                <button class="btn btn-secondary" onclick="closeModal('importModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <p style="margin-bottom: 15px; color: var(--text-muted); font-size: 0.9rem;">
+                Select the <strong>.xlsx</strong> file exported from this system. The system will automatically match the Sheet Name (Vehicle Number) to your fleet and import the trips.
+            </p>
+            <div class="form-group">
+                <label>Choose File</label>
+                <input type="file" id="importFileInput" accept=".xlsx, .xls" class="form-control">
+            </div>
+            <button class="btn btn-import" id="processImportBtn" style="width: 100%; justify-content: center;">
+                <i class="fas fa-cog"></i> Process Import
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">
+        <i class="fas fa-check-circle"></i>
+        <span id="toastMsg">Operation successful</span>
+    </div>
+
+    <script>
+        // --- Data & State ---
+        let vehicles = JSON.parse(localStorage.getItem('mmroadways_data')) || [];
+        let currentVehicleId = null;
+
+        const vehicleDatabase = [
+            "KA 01 AK 2266", "KA 01 AK 2288", "KA 01 AL 1266", "KA 01 AL 1288",
+            "KA 51 B 8499", "KA 51 B 8677", "KA 51 B 8688",
+            "TN 52 AA 0033", "TN 52 AA 0077", "TN 52 AA 0099", "TN 52 AA 0333",
+            "TN 52 AA 0666", "TN 52 AA 2355", "TN 52 AA 2799", "TN 52 AA 3155",
+            "TN 52 AA 3177", "TN 52 AA 3299", "TN 52 AA 3488", "TN 52 AA 4866",
+            "TN 52 AA 5144", "TN 52 AA 6233", "TN 52 AA 6255", "TN 52 AA 6566",
+            "TN 52 AA 6755", "TN 52 AA 7988", "TN 52 AA 8177", "TN 52 AA 8199",
+            "TN 52 AA 8388", "TN 52 AA 9822", "TN 52 AB 0011", "TN 52 AB 0044",
+            "TN 52 AB 3344", "TN 52 AB 3455", "TN 52 AB 3566", "TN 52 AB 3577",
+            "TN 52 AB 3599", "TN 52 AB 3933", "TN 52 AB 4004", "TN 52 AB 5000",
+            "TN 52 AB 6166", "TN 52 AB 6299", "TN 52 AB 6611", "TN 52 AB 7007",
+            "TN 52 AB 7133", "TN 52 AB 7199", "TN 52 AB 7244", "TN 52 AB 8000",
+            "TN 52 AC 4233", "TN 52 AC 4255", "TN 52 AC 4288", "TN 52 AC 4611",
+            "TN 52 AC 4633", "TN 52 AC 7333", "TN 52 AC 7366", "TN 52 AC 7455",
+            "TN 52 AC 7555", "TN 52 AC 7855", "TN 52 AC 8166", "TN 52 AD 3944",
+            "TN 52 AD 4088", "TN 52 AD 4133", "TN 52 AD 4355", "TN 52 AD 4755",
+            "TN 52 AD 4988", "TN 52 AD 9488", "TN 52 AD 9866", "TN 52 AE 1244",
+            "TN 52 AE 1388", "TN 52 AE 1544", "TN 52 AE 3533", "TN 52 AE 3866",
+            "TN 52 AE 4244", "TN 52 AE 8155", "TN 52 AE 8399", "TN 52 AE 8555",
+            "TN 52 AE 8699", "TN 52 AE 8744", "TN 52 AE 9677", "TN 52 AF 1699",
+            "TN 52 AF 1766", "TN 52 AF 3677", "TN 52 F 8781", "TN 52 F 8942",
+            "TN 52 F 9127", "TN 52 H 7166", "TN 52 H 7355", "TN 52 J 1633",
+            "TN 52 J 1848", "TN 52 J 2767", "TN 52 J 3210", "TN 52 J 3364",
+            "TN 52 J 6890", "TN 52 J 7270", "TN 52 J 7870", "TN 52 J 7909",
+            "TN 52 J 7911", "TN 52 J 9280", "TN 52 J 9281", "TN 52 J 9283",
+            "TN 52 J 9788", "TN 52 J 9805", "TN 52 J 9844", "TN 52 L 5866",
+            "TN 52 L 5941", "TN 52 L 6124", "TN 52 L 6140", "TN 52 L 6349",
+            "TN 52 L 6925", "TN 52 L 6964", "TN 52 L 7004", "TN 52 L 7024",
+            "TN 52 P 4630", "TN 52 P 4654", "TN 52 R 3255", "TN 52 R 5688",
+            "TN 52 R 6288", "TN 52 R 6355", "TN 52 R 6377", "TN 52 R 6588",
+            "TN 52 R 9266", "TN 52 R 9366", "TN 52 R 9766", "TN 52 R 9855",
+            "TN 52 R 9959", "TN 91 Y 6345", "TN52AE4699", "TN52AE4955", "TN52AF2399"
+        ];
+
+        const els = {
+            sidebarList: document.getElementById('vehiclesList'),
+            emptyState: document.getElementById('emptyState'),
+            dashboardView: document.getElementById('dashboardView'),
+            headerTitle: document.getElementById('headerTitle'),
+            headerSubtitle: document.getElementById('headerSubtitle'),
+            vehicleActions: document.getElementById('vehicleActions'),
+            startOdo: document.getElementById('startOdo'),
+            endOdo: document.getElementById('endOdo'),
+            refillLiters: document.getElementById('refillLiters'),
+            distDisplay: document.getElementById('distanceDisplay'),
+            distValue: document.getElementById('distValue'),
+            tripResult: document.getElementById('tripResult'),
+            mileageResult: document.getElementById('mileageResult'),
+            effTag: document.getElementById('efficiencyTag'),
+            statTrips: document.getElementById('statTrips'),
+            statAvg: document.getElementById('statAvg'),
+            sumDist: document.getElementById('sumDist'),
+            sumFuel: document.getElementById('sumFuel'),
+            sumAvg: document.getElementById('sumAvg'),
+            analysisText: document.getElementById('analysisText'),
+            tripsTableBody: document.getElementById('tripsTableBody'),
+            noTripsMsg: document.getElementById('noTripsMsg'),
+            reportOutput: document.getElementById('reportOutput'),
+            reportTableBody: document.getElementById('reportTableBody'),
+            noReportData: document.getElementById('noReportData'),
+            reportTitle: document.getElementById('reportTitle'),
+            // Report Inputs
+            dailyDateInput: document.getElementById('dailyDateInput'),
+            weeklyFromInput: document.getElementById('weeklyFromInput'),
+            weeklyToInput: document.getElementById('weeklyToInput'),
+            monthlyFromInput: document.getElementById('monthlyFromInput'),
+            monthlyToInput: document.getElementById('monthlyToInput')
+        };
+
+        function init() {
+            populateDatalist();
+            renderSidebar();
+            
+            if(vehicles.length > 0) {
+                selectVehicle(vehicles[0].id);
+            } else {
+                showEmptyState();
+            }
+
+            // Listeners
+            document.getElementById('vehicleSearch').addEventListener('input', renderSidebar);
+            els.startOdo.addEventListener('input', updateDistance);
+            els.endOdo.addEventListener('input', updateDistance);
+            els.refillLiters.addEventListener('input', updateMileage);
+            document.getElementById('saveTripBtn').addEventListener('click', saveTrip);
+            document.getElementById('resetCalcBtn').addEventListener('click', resetCalc);
+            
+            document.getElementById('addVehicleBtn').addEventListener('click', () => openModal('addVehicleModal'));
+            document.getElementById('quickAddBtn').addEventListener('click', setupQuickAdd);
+            document.getElementById('confirmAddVehicle').addEventListener('click', addNewVehicle);
+            document.getElementById('confirmQuickAdd').addEventListener('click', processQuickAdd);
+            
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => switchTab(e.target.dataset.tab));
+            });
+
+            document.getElementById('exportSingleBtn').addEventListener('click', exportSingleExcel);
+            document.getElementById('exportAllBtn').addEventListener('click', exportAllExcel);
+            
+            // Import Listeners
+            document.getElementById('importExcelBtn').addEventListener('click', () => {
+                document.getElementById('importFileInput').value = ''; 
+                openModal('importModal');
+            });
+            document.getElementById('processImportBtn').addEventListener('click', processImportExcel);
+
+            // Set today for daily report default
+            els.dailyDateInput.valueAsDate = new Date();
+            
+            // Set defaults for Weekly/Monthly (Previous week/month)
+            const today = new Date();
+            const lastWeek = new Date(today);
+            lastWeek.setDate(today.getDate() - 7);
+            els.weeklyFromInput.valueAsDate = lastWeek;
+            els.weeklyToInput.valueAsDate = today;
+
+            const lastMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+            const lastMonthEnd = new Date(today.getFullYear(), today.getMonth(), 0);
+            els.monthlyFromInput.valueAsDate = lastMonthStart;
+            els.monthlyToInput.valueAsDate = lastMonthEnd;
+        }
+
+        function populateDatalist() {
+            const list = document.getElementById('vehicleOptions');
+            vehicleDatabase.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v;
+                list.appendChild(opt);
+            });
+        }
+
+        function saveData() {
+            localStorage.setItem('mmroadways_data', JSON.stringify(vehicles));
+        }
+
+        function renderSidebar() {
+            const term = document.getElementById('vehicleSearch').value.toLowerCase();
+            els.sidebarList.innerHTML = '';
+            
+            vehicles
+                .filter(v => v.number.toLowerCase().includes(term))
+                .sort((a,b) => a.number.localeCompare(b.number))
+                .forEach(v => {
+                    const avg = calculateVehicleAvg(v);
+                    const item = document.createElement('div');
+                    item.className = `vehicle-item ${currentVehicleId === v.id ? 'active' : ''}`;
+                    item.onclick = () => selectVehicle(v.id);
+                    item.innerHTML = `
+                        <div class="v-info">
+                            <h4>${v.number}</h4>
+                            <p>${v.model || 'Unknown Model'} • ${v.trips.length} trips</p>
+                        </div>
+                        <div class="v-mileage">${avg.toFixed(1)} km/L</div>
+                    `;
+                    els.sidebarList.appendChild(item);
+                });
+        }
+
+        function selectVehicle(id) {
+            currentVehicleId = id;
+            const v = vehicles.find(x => x.id === id);
+            els.emptyState.classList.add('hidden');
+            els.dashboardView.classList.remove('hidden');
+            els.vehicleActions.classList.remove('hidden');
+            els.headerTitle.textContent = v.number;
+            els.headerSubtitle.textContent = v.model || 'Fleet Vehicle';
+            renderSidebar();
+            loadVehicleData();
+            switchTab('calc');
+        }
+
+        function showEmptyState() {
+            els.emptyState.classList.remove('hidden');
+            els.dashboardView.classList.add('hidden');
+            els.vehicleActions.classList.add('hidden');
+            els.headerTitle.textContent = "Dashboard";
+            els.headerSubtitle.textContent = "Select a vehicle to begin tracking";
+        }
+
+        function loadVehicleData() {
+            const v = getCurrentVehicle();
+            if(!v) return;
+            resetCalc();
+            if(v.trips.length > 0) {
+                els.startOdo.value = v.trips[v.trips.length-1].endOdo;
+            }
+            updateStats();
+            renderHistory();
+            renderSummary();
+        }
+
+        function getCurrentVehicle() {
+            return vehicles.find(v => v.id === currentVehicleId);
+        }
+
+        // --- Calculation & Trip Saving ---
+        function updateDistance() {
+            const s = parseFloat(els.startOdo.value);
+            const e = parseFloat(els.endOdo.value);
+            if(!isNaN(s) && !isNaN(e) && e >= s) {
+                const dist = e - s;
+                els.distDisplay.style.display = 'block';
+                els.distValue.textContent = dist.toFixed(1) + ' km';
+                updateMileage();
+            } else {
+                els.distDisplay.style.display = 'none';
+                els.tripResult.classList.remove('show');
+            }
+        }
+
+        function updateMileage() {
+            const s = parseFloat(els.startOdo.value);
+            const e = parseFloat(els.endOdo.value);
+            const f = parseFloat(els.refillLiters.value);
+
+            if(!isNaN(s) && !isNaN(e) && e >= s && !isNaN(f) && f > 0) {
+                const dist = e - s;
+                const mpl = dist / f;
+                els.mileageResult.textContent = mpl.toFixed(2);
+                els.tripResult.classList.add('show');
+                let tag = '', color = '';
+                if(mpl > 15) { tag = 'Excellent Efficiency'; color = '#10b981'; }
+                else if(mpl > 10) { tag = 'Good Efficiency'; color = '#3b82f6'; }
+                else if(mpl > 5) { tag = 'Average Efficiency'; color = '#f59e0b'; }
+                else { tag = 'Poor Efficiency'; color = '#ef4444'; }
+                els.effTag.textContent = tag;
+                els.effTag.style.color = color;
+            } else {
+                els.tripResult.classList.remove('show');
+            }
+        }
+
+        function saveTrip() {
+            const s = parseFloat(els.startOdo.value);
+            const e = parseFloat(els.endOdo.value);
+            const f = parseFloat(els.refillLiters.value);
+            if(isNaN(s) || isNaN(e) || isNaN(f) || f <= 0) {
+                showToast('Please fill all fields correctly.', 'error'); return;
+            }
+            if(e < s) { showToast('End odometer must be higher than start.', 'error'); return; }
+            const dist = e - s;
+            const mpl = dist / f;
+            const trip = {
+                id: Date.now(),
+                date: new Date().toISOString(),
+                start: s,
+                end: e,
+                dist: dist,
+                fuel: f,
+                mpl: mpl
+            };
+            const v = getCurrentVehicle();
+            v.trips.push(trip);
+            saveData();
+            showToast(`Trip Saved! Mileage: ${mpl.toFixed(2)} km/L`, 'success');
+            loadVehicleData();
+        }
+
+        function resetCalc() {
+            els.endOdo.value = '';
+            els.refillLiters.value = '';
+            els.distDisplay.style.display = 'none';
+            els.tripResult.classList.remove('show');
+        }
+
+        function calculateVehicleAvg(v) {
+            if(!v.trips || v.trips.length === 0) return 0;
+            const totalDist = v.trips.reduce((acc, t) => acc + t.dist, 0);
+            const totalFuel = v.trips.reduce((acc, t) => acc + t.fuel, 0);
+            return totalFuel > 0 ? totalDist / totalFuel : 0;
+        }
+
+        function updateStats() {
+            const v = getCurrentVehicle();
+            const avg = calculateVehicleAvg(v);
+            els.statTrips.textContent = v.trips.length;
+            els.statAvg.textContent = avg.toFixed(2);
+        }
+
+        function renderHistory() {
+            const v = getCurrentVehicle();
+            els.tripsTableBody.innerHTML = '';
+            if(v.trips.length === 0) {
+                els.noTripsMsg.classList.remove('hidden');
+                return;
+            }
+            els.noTripsMsg.classList.add('hidden');
+            [...v.trips].reverse().forEach(t => {
+                const d = new Date(t.date);
+                const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                const row = `
+                    <tr>
+                        <td>${dateStr}</td>
+                        <td>${t.start} - ${t.end}</td>
+                        <td>${t.dist.toFixed(1)}</td>
+                        <td>${t.fuel.toFixed(2)}</td>
+                        <td style="font-weight:600; color: var(--primary);">${t.mpl.toFixed(2)}</td>
+                        <td><button class="btn btn-danger" onclick="deleteTrip(${t.id})"><i class="fas fa-trash"></i></button></td>
+                    </tr>
+                `;
+                els.tripsTableBody.innerHTML += row;
+            });
+        }
+
+        function deleteTrip(tid) {
+            if(!confirm('Delete this trip record?')) return;
+            const v = getCurrentVehicle();
+            v.trips = v.trips.filter(t => t.id !== tid);
+            saveData();
+            loadVehicleData();
+            showToast('Trip deleted', 'success');
+        }
+
+        function renderSummary() {
+            const v = getCurrentVehicle();
+            let dist = 0, fuel = 0;
+            v.trips.forEach(t => { dist += t.dist; fuel += t.fuel; });
+            const avg = fuel > 0 ? dist/fuel : 0;
+            els.sumDist.textContent = dist.toFixed(1) + ' km';
+            els.sumFuel.textContent = fuel.toFixed(2) + ' L';
+            els.sumAvg.textContent = avg.toFixed(2) + ' km/L';
+            if(v.trips.length > 2) {
+                els.analysisText.textContent = `Based on ${v.trips.length} trips, this vehicle is performing ${avg > 10 ? 'well' : 'below average'}.`;
+            } else {
+                els.analysisText.textContent = "Record more trips to generate a performance analysis.";
+            }
+        }
+
+        // --- Import Logic ---
+        function processImportExcel() {
+            const fileInput = document.getElementById('importFileInput');
+            if(!fileInput.files || fileInput.files.length === 0) {
+                showToast('Please select a file.', 'error');
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array', cellDates: true});
+                    
+                    let importedCount = 0;
+
+                    workbook.SheetNames.forEach(sheetName => {
+                        const cleanSheetName = sheetName.replace(/[*?:\/\[\]]/g, "").trim();
+                        
+                        let vehicle = vehicles.find(v => v.number === cleanSheetName);
+                        if(!vehicle) {
+                            vehicle = {
+                                id: Date.now() + Math.random(),
+                                number: cleanSheetName,
+                                model: 'Imported',
+                                trips: []
+                            };
+                            vehicles.push(vehicle);
+                        }
+
+                        const worksheet = workbook.Sheets[sheetName];
+                        const json = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+
+                        let tripsAdded = 0;
+                        for(let i = 1; i < json.length; i++) {
+                            const row = json[i];
+                            if(row[0] && typeof row[0] === 'string' && row[0].includes('SUMMARY')) break;
+                            
+                            if(row.length >= 6) {
+                                const dateVal = row[0];
+                                const startOdo = parseFloat(row[1]);
+                                const endOdo = parseFloat(row[2]);
+                                const dist = parseFloat(row[3]);
+                                const fuel = parseFloat(row[4]);
+                                const mpl = parseFloat(row[5]);
+
+                                if(!isNaN(startOdo) && !isNaN(endOdo) && !isNaN(fuel)) {
+                                    let tripDate;
+                                    if(dateVal instanceof Date) tripDate = dateVal.toISOString();
+                                    else tripDate = new Date(dateVal).toISOString();
+
+                                    vehicle.trips.push({
+                                        id: Date.now() + Math.random(),
+                                        date: tripDate,
+                                        start: startOdo,
+                                        end: endOdo,
+                                        dist: dist,
+                                        fuel: fuel,
+                                        mpl: mpl
+                                    });
+                                    tripsAdded++;
+                                }
+                            }
+                        }
+                        if(tripsAdded > 0) importedCount++;
+                    });
+
+                    saveData();
+                    renderSidebar();
+                    loadVehicleData();
+                    closeModal('importModal');
+                    showToast(`Import Complete! Processed ${importedCount} vehicles.`, 'success');
+
+                } catch(err) {
+                    console.error(err);
+                    showToast('Error parsing Excel file. Check format.', 'error');
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // --- Report Logic ---
+        function updateReportInputs() {
+            const type = document.getElementById('reportType').value;
+            const dailyFilter = document.getElementById('dailyFilter');
+            const weeklyFilter = document.getElementById('weeklyFilter');
+            const weeklyFilter2 = document.getElementById('weeklyFilter2');
+            const monthlyFilter = document.getElementById('monthlyFilter');
+            const monthlyFilter2 = document.getElementById('monthlyFilter2');
+
+            // Hide all first
+            dailyFilter.classList.add('hidden');
+            weeklyFilter.classList.add('hidden');
+            weeklyFilter2.classList.add('hidden');
+            monthlyFilter.classList.add('hidden');
+            monthlyFilter2.classList.add('hidden');
+
+            // Show relevant ones
+            if(type === 'daily') {
+                dailyFilter.classList.remove('hidden');
+            } else if(type === 'weekly') {
+                weeklyFilter.classList.remove('hidden');
+                weeklyFilter2.classList.remove('hidden');
+            } else if(type === 'monthly') {
+                monthlyFilter.classList.remove('hidden');
+                monthlyFilter2.classList.remove('hidden');
+            }
+        }
+
+        function generateReport() {
+            const type = document.getElementById('reportType').value;
+            let startDate, endDate, title = "";
+
+            if(type === 'daily') {
+                startDate = new Date(els.dailyDateInput.value);
+                endDate = new Date(els.dailyDateInput.value);
+                if(isNaN(startDate)) { showToast('Please select a valid date.', 'error'); return; }
+                title = `Daily Report: ${startDate.toLocaleDateString()}`;
+            } 
+            else if(type === 'weekly') {
+                startDate = new Date(els.weeklyFromInput.value);
+                endDate = new Date(els.weeklyToInput.value);
+                if(isNaN(startDate) || isNaN(endDate)) { showToast('Please select valid dates.', 'error'); return; }
+                if(startDate > endDate) { showToast('Start date cannot be after end date.', 'error'); return; }
+                title = `Report: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}`;
+            } 
+            else if(type === 'monthly') {
+                startDate = new Date(els.monthlyFromInput.value);
+                endDate = new Date(els.monthlyToInput.value);
+                if(isNaN(startDate) || isNaN(endDate)) { showToast('Please select valid dates.', 'error'); return; }
+                if(startDate > endDate) { showToast('Start date cannot be after end date.', 'error'); return; }
+                title = `Report: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}`;
+            }
+
+            // Normalize dates to midnight for comparison
+            startDate.setHours(0,0,0,0);
+            endDate.setHours(23,59,59,999);
+
+            let filteredVehicles = [];
+
+            vehicles.forEach(v => {
+                let tripsInRange = [];
+                let totalDist = 0;
+                let totalFuel = 0;
+
+                // Filter trips based on date range
+                tripsInRange = v.trips.filter(t => {
+                    const tDate = new Date(t.date);
+                    return tDate >= startDate && tDate <= endDate;
+                });
+
+                if(tripsInRange.length > 0) {
+                    tripsInRange.forEach(t => {
+                        totalDist += t.dist;
+                        totalFuel += t.fuel;
+                    });
+                    filteredVehicles.push({
+                        number: v.number,
+                        trips: tripsInRange.length,
+                        dist: totalDist,
+                        fuel: totalFuel,
+                        avg: totalFuel > 0 ? totalDist / totalFuel : 0
+                    });
+                }
+            });
+
+            // Render Report Table
+            els.reportTableBody.innerHTML = '';
+            if(filteredVehicles.length === 0) {
+                els.reportOutput.classList.add('hidden');
+                els.noReportData.classList.remove('hidden');
+            } else {
+                els.reportTitle.textContent = title;
+                filteredVehicles.forEach(v => {
+                    const row = `
+                        <tr>
+                            <td style="font-weight:600">${v.number}</td>
+                            <td>${v.trips}</td>
+                            <td>${v.dist.toFixed(1)}</td>
+                            <td>${v.fuel.toFixed(2)}</td>
+                            <td style="font-weight:600; color: var(--primary);">${v.avg.toFixed(2)}</td>
+                        </tr>
+                    `;
+                    els.reportTableBody.innerHTML += row;
+                });
+                els.noReportData.classList.add('hidden');
+                els.reportOutput.classList.remove('hidden');
+            }
+        }
+
+        // --- Export Logic ---
+        function exportSingleExcel() {
+            const v = getCurrentVehicle();
+            if(!v) return;
+            exportVehiclesToExcel([v]);
+        }
+
+        function exportAllExcel() {
+            if(vehicles.length === 0) { showToast('No vehicles to export', 'error'); return; }
+            exportVehiclesToExcel(vehicles);
+        }
+
+        function exportVehiclesToExcel(vehArray) {
+            const wb = XLSX.utils.book_new();
+            vehArray.forEach(v => {
+                const sheetData = [
+                    ["Date", "Start Odo", "End Odo", "Distance (km)", "Fuel (L)", "Mileage (km/L)"]
+                ];
+                v.trips.forEach(t => {
+                    sheetData.push([
+                        new Date(t.date).toLocaleDateString(),
+                        t.start, t.end, t.dist, t.fuel, t.mpl
+                    ]);
+                });
+                if(v.trips.length > 0) {
+                    sheetData.push([]);
+                    sheetData.push(["SUMMARY"]);
+                    sheetData.push(["Total Trips", v.trips.length]);
+                    const totalDist = v.trips.reduce((a,b)=>a+b.dist,0);
+                    const totalFuel = v.trips.reduce((a,b)=>a+b.fuel,0);
+                    const avg = totalFuel > 0 ? totalDist/totalFuel : 0;
+                    sheetData.push(["Total Distance", totalDist]);
+                    sheetData.push(["Total Fuel", totalFuel]);
+                    sheetData.push(["Average Mileage", avg]);
+                } else {
+                    sheetData.push(["No trips recorded for this vehicle."]);
+                }
+                const ws = XLSX.utils.aoa_to_sheet(sheetData);
+                let sheetName = v.number.replace(/[*?:\/\[\]]/g, "").trim();
+                if(sheetName.length > 30) sheetName = sheetName.substring(0, 30);
+                XLSX.utils.book_append_sheet(wb, ws, sheetName);
+            });
+            const dateStr = new Date().toISOString().split('T')[0];
+            XLSX.writeFile(wb, `MMROADWAYS_Data_${dateStr}.xlsx`);
+            showToast('Excel downloaded successfully!', 'success');
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelector(`.tab-btn[data-tab="${tabName}"]`).classList.add('active');
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+        }
+
+        function openModal(id) { document.getElementById(id).classList.add('active'); }
+        function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+        function addNewVehicle() {
+            const num = document.getElementById('newVehNum').value.trim();
+            const model = document.getElementById('newVehModel').value.trim();
+            if(!num) { showToast('Enter Vehicle Number', 'error'); return; }
+            if(vehicles.some(v => v.number === num)) { showToast('Vehicle already exists', 'error'); return; }
+            vehicles.push({ id: Date.now(), number: num, model: model || 'Fleet Vehicle', trips: [] });
+            saveData();
+            renderSidebar();
+            selectVehicle(vehicles[vehicles.length-1].id);
+            closeModal('addVehicleModal');
+            document.getElementById('newVehNum').value = '';
+            document.getElementById('newVehModel').value = '';
+            showToast('Vehicle Added', 'success');
+        }
+
+        function setupQuickAdd() {
+            const list = document.getElementById('quickAddList');
+            list.innerHTML = '';
+            const available = vehicleDatabase.filter(db => !vehicles.some(v => v.number === db));
+            if(available.length === 0) {
+                list.innerHTML = '<div style="grid-column: span 2; text-align:center; color:#6b7280;">All vehicles from database are already added.</div>';
+            } else {
+                available.forEach(num => {
+                    const div = document.createElement('div');
+                    div.style.background = '#f9fafb'; div.style.padding = '10px'; div.style.borderRadius = '6px';
+                    div.style.display = 'flex'; div.style.alignItems = 'center'; div.style.gap = '8px'; div.style.fontSize = '0.9rem'; div.style.cursor = 'pointer';
+                    div.innerHTML = `<input type="checkbox" value="${num}" style="accent-color: var(--primary);"> ${num}`;
+                    div.onclick = (e) => { if(e.target.type !== 'checkbox') { const cb = div.querySelector('input'); cb.checked = !cb.checked; } };
+                    list.appendChild(div);
+                });
+            }
+            openModal('quickAddModal');
+        }
+
+        function processQuickAdd() {
+            const checked = document.querySelectorAll('#quickAddList input:checked');
+            if(checked.length === 0) return;
+            let count = 0;
+            checked.forEach(cb => {
+                vehicles.push({ id: Date.now() + Math.random(), number: cb.value, model: 'Quick Add', trips: [] });
+                count++;
+            });
+            saveData();
+            renderSidebar();
+            closeModal('quickAddModal');
+            showToast(`${count} vehicles added!`, 'success');
+        }
+
+        function showToast(msg, type='success') {
+            const t = document.getElementById('toast');
+            const tMsg = document.getElementById('toastMsg');
+            t.className = `toast ${type}`;
+            tMsg.textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => { t.classList.remove('show'); }, 3000);
+        }
+
+        // Start
+        init();
+    </script>
+</body>
+</html>
