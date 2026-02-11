@@ -619,12 +619,18 @@
                             <div id="reportOutput" class="hidden">
                                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
                                     <h4 id="reportTitle" style="color: var(--text-main); margin:0;">Report Result</h4>
-                                    <button class="btn btn-excel" id="downloadReportBtn" onclick="exportReportToExcel()">
-                                        <i class="fas fa-download"></i> Download Excel
-                                    </button>
+                                    <div style="display: flex; gap: 10px;">
+                                        <button class="btn btn-secondary" id="viewDetailsBtn" onclick="toggleDetailedView()">
+                                            <i class="fas fa-list"></i> View Details
+                                        </button>
+                                        <button class="btn btn-excel" id="downloadReportBtn" onclick="exportReportToExcel()">
+                                            <i class="fas fa-download"></i> Download Excel
+                                        </button>
+                                    </div>
                                 </div>
                                 
-                                <div class="table-container">
+                                <!-- Summary Table (Default View) -->
+                                <div id="summaryTable" class="table-container">
                                     <table id="reportTable">
                                         <thead>
                                             <tr>
@@ -636,6 +642,29 @@
                                             </tr>
                                         </thead>
                                         <tbody id="reportTableBody">
+                                            <!-- JS Injected -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                                
+                                <!-- Detailed Table (Hidden by default) -->
+                                <div id="detailedTable" class="table-container hidden" style="margin-top: 20px;">
+                                    <h5 style="color: var(--text-muted); margin-bottom: 10px;">Detailed Trip Log</h5>
+                                    <table id="detailedReportTable">
+                                        <thead>
+                                            <tr>
+                                                <th>Vehicle</th>
+                                                <th>Entry Date</th>
+                                                <th>From Date</th>
+                                                <th>To Date</th>
+                                                <th>Start Odo</th>
+                                                <th>End Odo</th>
+                                                <th>Distance</th>
+                                                <th>Fuel</th>
+                                                <th>Mileage</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="detailedReportTableBody">
                                             <!-- JS Injected -->
                                         </tbody>
                                     </table>
@@ -703,7 +732,7 @@
             </p>
             <div class="form-group">
                 <label>Choose File</label>
-                <input type="file" id="importFileInput" accept=".xlsx, .xls" class="form-control">
+                                <input type="file" id="importFileInput" accept=".xlsx, .xls" class="form-control">
             </div>
             <button class="btn btn-import" id="processImportBtn" style="width: 100%; justify-content: center;">
                 <i class="fas fa-cog"></i> Process Import
@@ -793,7 +822,8 @@
             weeklyFromInput: document.getElementById('weeklyFromInput'),
             weeklyToInput: document.getElementById('weeklyToInput'),
             monthlyFromInput: document.getElementById('monthlyFromInput'),
-            monthlyToInput: document.getElementById('monthlyToInput')
+            monthlyToInput: document.getElementById('monthlyToInput'),
+            detailedReportTableBody: document.getElementById('detailedReportTableBody')
         };
 
         function init() {
@@ -1252,14 +1282,14 @@
                 endDate = new Date(els.weeklyToInput.value);
                 if(isNaN(startDate) || isNaN(endDate)) { showToast('Please select valid dates.', 'error'); return; }
                 if(startDate > endDate) { showToast('Start date cannot be after end date.', 'error'); return; }
-                title = `Report: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}`;
+                title = `Weekly Report: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}`;
             } 
             else if(type === 'monthly') {
                 startDate = new Date(els.monthlyFromInput.value);
                 endDate = new Date(els.monthlyToInput.value);
                 if(isNaN(startDate) || isNaN(endDate)) { showToast('Please select valid dates.', 'error'); return; }
                 if(startDate > endDate) { showToast('Start date cannot be after end date.', 'error'); return; }
-                title = `Report: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}`;
+                title = `Monthly Report: ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}`;
             }
 
             // Normalize dates to midnight for comparison
@@ -1267,13 +1297,14 @@
             endDate.setHours(23,59,59,999);
 
             let filteredVehicles = [];
+            let detailedTrips = [];
 
             vehicles.forEach(v => {
                 let tripsInRange = [];
                 let totalDist = 0;
                 let totalFuel = 0;
 
-                // UPDATED: Filter based on entryDate (auto-generated)
+                // Filter based on entryDate (auto-generated)
                 tripsInRange = v.trips.filter(t => {
                     const tDate = new Date(t.entryDate);
                     return tDate >= startDate && tDate <= endDate;
@@ -1283,7 +1314,21 @@
                     tripsInRange.forEach(t => {
                         totalDist += t.dist;
                         totalFuel += t.fuel;
+                        
+                        // Collect detailed trip data for Excel export
+                        detailedTrips.push({
+                            vehicleNumber: v.number,
+                            entryDate: t.entryDate,
+                            fromDate: t.fromDate,
+                            toDate: t.toDate,
+                            startOdo: t.start,
+                            endOdo: t.end,
+                            distance: t.dist,
+                            fuel: t.fuel,
+                            mileage: t.mpl
+                        });
                     });
+                    
                     filteredVehicles.push({
                         number: v.number,
                         trips: tripsInRange.length,
@@ -1297,8 +1342,11 @@
             // Store data and Date Range for Excel Export
             currentReportData = {
                 vehicles: filteredVehicles,
+                detailedTrips: detailedTrips,
                 startStr: startDate.toISOString().split('T')[0],
-                endStr: endDate.toISOString().split('T')[0]
+                endStr: endDate.toISOString().split('T')[0],
+                reportType: type,
+                title: title
             };
 
             // Render Report Table
@@ -1307,6 +1355,7 @@
                 els.reportOutput.classList.add('hidden');
                 els.noReportData.classList.remove('hidden');
                 document.getElementById('downloadReportBtn').classList.add('hidden');
+                document.getElementById('viewDetailsBtn').classList.add('hidden');
             } else {
                 els.reportTitle.textContent = title;
                 filteredVehicles.forEach(v => {
@@ -1324,6 +1373,62 @@
                 els.noReportData.classList.add('hidden');
                 els.reportOutput.classList.remove('hidden');
                 document.getElementById('downloadReportBtn').classList.remove('hidden');
+                document.getElementById('viewDetailsBtn').classList.remove('hidden');
+                
+                // Reset detailed view to summary
+                document.getElementById('detailedTable').classList.add('hidden');
+                document.getElementById('viewDetailsBtn').innerHTML = '<i class="fas fa-list"></i> View Details';
+                document.getElementById('viewDetailsBtn').classList.remove('btn-primary');
+                document.getElementById('viewDetailsBtn').classList.add('btn-secondary');
+            }
+        }
+
+        // Toggle between summary and detailed view
+        function toggleDetailedView() {
+            const summaryTable = document.getElementById('summaryTable');
+            const detailedTable = document.getElementById('detailedTable');
+            const viewDetailsBtn = document.getElementById('viewDetailsBtn');
+            
+            if(detailedTable.classList.contains('hidden')) {
+                // Show detailed view
+                detailedTable.classList.remove('hidden');
+                viewDetailsBtn.innerHTML = '<i class="fas fa-chart-bar"></i> View Summary';
+                viewDetailsBtn.classList.remove('btn-secondary');
+                viewDetailsBtn.classList.add('btn-primary');
+                
+                // Populate detailed table
+                renderDetailedReportTable();
+            } else {
+                // Show summary view
+                detailedTable.classList.add('hidden');
+                viewDetailsBtn.innerHTML = '<i class="fas fa-list"></i> View Details';
+                viewDetailsBtn.classList.remove('btn-primary');
+                viewDetailsBtn.classList.add('btn-secondary');
+            }
+        }
+
+        // Render detailed report table
+        function renderDetailedReportTable() {
+            const tbody = document.getElementById('detailedReportTableBody');
+            tbody.innerHTML = '';
+            
+            if(currentReportData && currentReportData.detailedTrips) {
+                currentReportData.detailedTrips.forEach(trip => {
+                    const row = `
+                        <tr>
+                            <td style="font-weight:600">${trip.vehicleNumber}</td>
+                            <td>${trip.entryDate}</td>
+                            <td>${trip.fromDate}</td>
+                            <td>${trip.toDate}</td>
+                            <td>${trip.startOdo}</td>
+                            <td>${trip.endOdo}</td>
+                            <td>${trip.distance.toFixed(1)}</td>
+                            <td>${trip.fuel.toFixed(2)}</td>
+                            <td style="font-weight:600; color: var(--primary);">${trip.mileage.toFixed(2)}</td>
+                        </tr>
+                    `;
+                    tbody.innerHTML += row;
+                });
             }
         }
 
@@ -1336,12 +1441,14 @@
 
             const wb = XLSX.utils.book_new();
             
-            // Headers
+            // --- SHEET 1: Summary Report ---
             const reportSheetData = [
+                ["Report Type", currentReportData.reportType.toUpperCase() + " REPORT"],
+                ["Date Range", `${currentReportData.startStr} to ${currentReportData.endStr}`],
+                [],
                 ["Vehicle Number", "Total Trips", "Total Distance (km)", "Total Fuel (L)", "Average Mileage (km/L)"]
             ];
 
-            // Data rows
             currentReportData.vehicles.forEach(v => {
                 reportSheetData.push([
                     v.number,
@@ -1352,26 +1459,49 @@
                 ]);
             });
 
-            const ws = XLSX.utils.aoa_to_sheet(reportSheetData);
-            
-            // Add a summary row at the bottom of the Excel file
+            // Add summary totals
             const grandTotalDist = currentReportData.vehicles.reduce((acc, curr) => acc + curr.dist, 0);
             const grandTotalFuel = currentReportData.vehicles.reduce((acc, curr) => acc + curr.fuel, 0);
             const grandAvg = grandTotalFuel > 0 ? (grandTotalDist / grandTotalFuel) : 0;
 
-            // Append summary to array
             reportSheetData.push([]);
-            reportSheetData.push(["GRAND TOTALS"]);
-            reportSheetData.push(["", "", grandTotalDist.toFixed(2), grandTotalFuel.toFixed(2), grandAvg.toFixed(2)]);
+            reportSheetData.push(["GRAND TOTALS", "", grandTotalDist.toFixed(2), grandTotalFuel.toFixed(2), grandAvg.toFixed(2)]);
 
-            const wsFinal = XLSX.utils.aoa_to_sheet(reportSheetData);
-            XLSX.utils.book_append_sheet(wb, wsFinal, "Fleet Report");
+            const wsSummary = XLSX.utils.aoa_to_sheet(reportSheetData);
+            XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
 
-            // Filename includes Date Range
+            // --- SHEET 2: Detailed Trip Log ---
+            if(currentReportData.detailedTrips.length > 0) {
+                const detailedSheetData = [
+                    ["Detailed Trip Log - All dates are shown"],
+                    ["Vehicle Number", "Entry Date (Auto)", "From Date (Manual)", "To Date (Manual)", 
+                     "Start Odo", "End Odo", "Distance (km)", "Fuel (L)", "Mileage (km/L)"]
+                ];
+                
+                currentReportData.detailedTrips.forEach(trip => {
+                    detailedSheetData.push([
+                        trip.vehicleNumber,
+                        trip.entryDate,
+                        trip.fromDate,
+                        trip.toDate,
+                        trip.startOdo,
+                        trip.endOdo,
+                        trip.distance.toFixed(2),
+                        trip.fuel.toFixed(2),
+                        trip.mileage.toFixed(2)
+                    ]);
+                });
+                
+                const wsDetailed = XLSX.utils.aoa_to_sheet(detailedSheetData);
+                XLSX.utils.book_append_sheet(wb, wsDetailed, "Detailed Trips");
+            }
+
+            // Filename includes Date Range and Report Type
             const sDate = currentReportData.startStr;
             const eDate = currentReportData.endStr;
-            XLSX.writeFile(wb, `MMROADWAYS_Report_${sDate}_to_${eDate}.xlsx`);
-            showToast('Filtered Report downloaded!', 'success');
+            const reportType = currentReportData.reportType;
+            XLSX.writeFile(wb, `MMROADWAYS_${reportType}_Report_${sDate}_to_${eDate}.xlsx`);
+            showToast('Report downloaded with detailed trip log!', 'success');
         }
 
         // --- Export Logic (Full Data) ---
@@ -1391,7 +1521,7 @@
             vehArray.forEach(v => {
                 // UPDATED: Export all three date fields
                 const sheetData = [
-                    ["Entry Date", "From Date", "To Date", "Start Odo", "End Odo", "Distance (km)", "Fuel (L)", "Mileage (km/L)"]
+                    ["Entry Date (Auto)", "From Date (Manual)", "To Date (Manual)", "Start Odo", "End Odo", "Distance (km)", "Fuel (L)", "Mileage (km/L)"]
                 ];
                 v.trips.forEach(t => {
                     sheetData.push([
